@@ -1,0 +1,13 @@
+# GRBMS pipeline dependencies.
+#   python3 -m venv venv && source venv/bin/activate
+#   pip install -r requirements.txt
+#
+# Versions are lower bounds, not pins: the pipeline uses no recently-changed API.
+# On a Raspberry Pi, install python3-pandas and python3-sklearn from apt first if
+# building wheels from source is slow.
+
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.3      # IterativeImputer + BayesianRidge, used by pipeline/impute.py
+requests>=2.31         # both scrapers and the R2 upload
+urllib3>=2.0           # the two government endpoints have broken TLS chains
