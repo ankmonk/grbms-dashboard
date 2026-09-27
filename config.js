@@ -28,8 +28,28 @@
   // serve.sh serves the repository root, so site/data/... resolves correctly.
   var LOCAL_DATA = "site";
 
+  // A host counts as local when the page can only have been reached over a
+  // private network, in which case the payloads are read straight off that
+  // machine's disk and no login is shown:
+  //
+  //   loopback          localhost, 127.0.0.1, ::1, file://  (serve.sh on the Mac)
+  //   mDNS              anything ending .local              (anbpi.local, the Pi)
+  //   RFC1918/link-local 10/8, 172.16/12, 192.168/16, 169.254/16
+  //
+  // .local is reserved for mDNS and never resolves across the public internet,
+  // so it is a safe proxy for "same LAN". Public hostnames -- GitHub Pages --
+  // fall through to the Worker and keep the login.
+  //
+  // NOTE: this only governs where the PAGE fetches data. It is not an access
+  // control. Any host serving site/data/ is serving those files to whoever can
+  // reach the port, regardless of what this file decides.
   var host = location.hostname;
-  var isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "";
+  var isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === ""
+             || /\.local$/i.test(host)
+             || /^10\./.test(host)
+             || /^192\.168\./.test(host)
+             || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+             || /^169\.254\./.test(host);
 
   var forced = new URLSearchParams(location.search).get("data");
   var base = forced === "worker" ? WORKER_URL
