@@ -759,8 +759,205 @@ details.tbl > summary {
 
 /* Tooltip */
 #tip {
-  position: absolute; display: none; pointer-events: none; z-index: 1000;
+  /* fixed, not absolute: attachHover positions with clientX/clientY and clamps
+     against innerWidth/innerHeight, which are viewport coordinates. */
+  position: fixed; opacity: 0; pointer-events: none; z-index: 1000;
+  transition: opacity .12s ease;
   background: var(--surface-1); border: 1px solid var(--border);
   padding: 8px 12px; border-radius: 8px; font-size: 12px;
   box-shadow: var(--shadow-md);
+}
+
+/* ── Tooltip internals (emitted by attachHover in app.js and wris.js) ───── */
+#tip .t {
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  color: var(--text-secondary); margin-bottom: 6px;
+  padding-bottom: 5px; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+#tip .row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 2px 0; white-space: nowrap;
+}
+#tip .row .l { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+#tip .row .v { font-family: var(--mono); font-weight: 600; color: var(--text-primary); }
+#tip .sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+
+/* Unit suffix inside a tile value. */
+.tile-unit { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-left: 4px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   INDIAN NATIONAL IDENTITY — PREMIUM DESIGN INTEGRATION
+   Subtle tricolor accents woven into the dark UI without overwhelming data.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Tricolor Header Stripe ────────────────────────────────────────────
+   A thin, elegant 3px tricolor bar pinned to the very top of the viewport,
+   visible above the sticky header. Inspired by gov.in sites. */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  z-index: 10000;
+  background: linear-gradient(
+    90deg,
+    #FF9933 0%, #FF9933 33.33%,
+    #FFFFFF 33.33%, #FFFFFF 66.66%,
+    #138808 66.66%, #138808 100%
+  );
+  pointer-events: none;
+}
+
+/* Push content below the stripe */
+header { top: 3px !important; }
+
+/* ── 2. Tricolor Edge Glow (Background Ambiance) ─────────────────────────
+   Ultra-subtle saffron and green ambient light at top-right and bottom-left
+   corners of the viewport. Creates patriotic depth without covering content. */
+#tiranga-bg-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+}
+
+/* Saffron glow — top-right corner */
+#tiranga-bg-overlay::before {
+  content: "";
+  position: absolute;
+  top: -15%;
+  right: -10%;
+  width: 55vw;
+  height: 55vh;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 153, 51, 0.08) 0%, transparent 70%);
+  filter: blur(60px);
+}
+
+/* Green glow — bottom-left corner */
+#tiranga-bg-overlay::after {
+  content: "";
+  position: absolute;
+  bottom: -15%;
+  left: -10%;
+  width: 55vw;
+  height: 55vh;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(19, 136, 8, 0.07) 0%, transparent 70%);
+  filter: blur(60px);
+}
+
+:root[data-theme="light"] #tiranga-bg-overlay::before {
+  background: radial-gradient(ellipse, rgba(255, 153, 51, 0.12) 0%, transparent 70%);
+}
+:root[data-theme="light"] #tiranga-bg-overlay::after {
+  background: radial-gradient(ellipse, rgba(19, 136, 8, 0.10) 0%, transparent 70%);
+}
+
+/* ── 3. Ashoka Chakra Watermark (center) ─────────────────────────────────
+   A subtle, slowly-rotating SVG Ashoka Chakra watermark centered on the page.
+   Barely visible — elegant national identity. */
+.ashoka-chakra-watermark {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 420px;
+  height: 420px;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.025;
+  color: var(--cyan-accent);
+  animation: chakra-drift 240s linear infinite;
+}
+
+:root[data-theme="light"] .ashoka-chakra-watermark {
+  opacity: 0.04;
+  color: #000080;
+}
+
+@keyframes chakra-drift {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* ── 4. Login Card Tricolor Top Border ───────────────────────────────────
+   Premium tricolor accent bar on the login card. */
+#login-card {
+  position: relative;
+  overflow: hidden;
+}
+
+#login-card::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    #FF9933 0%, #FF9933 33.33%,
+    #FFFFFF 33.33%, #FFFFFF 66.66%,
+    #138808 66.66%, #138808 100%
+  );
+}
+
+/* ── 5. Login Button — Tricolor Gradient ─────────────────────────────────
+   Replace the default blue/purple gradient with a refined tricolor gradient. */
+#login-btn {
+  background: linear-gradient(135deg, #e8820c 0%, #d4760a 30%, #ffffff40 50%, #138808 70%, #0f6b06 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+}
+#login-btn:hover { opacity: 0.92; }
+
+/* ── 6. Flag Badge in Header ─────────────────────────────────────────────
+   Elegant glassmorphic pill with mini tricolor flag. */
+.flag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(8px);
+  transition: all 0.3s ease;
+}
+
+.flag-badge:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 153, 51, 0.3);
+  color: var(--text-secondary);
+}
+
+.flag-icon-mini {
+  width: 18px;
+  height: 12px;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    #FF9933 0%, #FF9933 33.33%,
+    #FFFFFF 33.33%, #FFFFFF 66.66%,
+    #138808 66.66%, #138808 100%
+  );
+  box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  flex-shrink: 0;
+}
+
+/* ── 7. Card Left Border Accent ──────────────────────────────────────────
+   A very subtle tricolor left-edge on content cards. */
+.card {
+  border-left: 3px solid transparent;
+  border-image: linear-gradient(
+    180deg,
+    #FF993340 0%,
+    #FFFFFF20 50%,
+    #13880840 100%
+  ) 1;
 }
