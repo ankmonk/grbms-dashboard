@@ -47,3 +47,6 @@ site/index.html
 site/wris.html
 site/wris.js
 site/style.css
+
+# ── Pre-fix backups (local only) ─────────────────────────────────────────────
+_backup-*/

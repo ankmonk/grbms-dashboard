@@ -4,20 +4,27 @@
 const $ = (s) => document.querySelector(s);
 const SERIES = (n) => `var(--series-${((n) % 8) + 1})`;
 
-// ── Cloudflare Worker base URL ─────────────────────────────────────────────
-const WORKER_URL = "https://grbms-worker.ankitbara76.workers.dev";
+// ── Where data comes from: set in config.js, not here ──────────────────────
+const CFG = window.GRBMS_CONFIG || { DATA_BASE: "site", REMOTE: false };
+const WORKER_URL = CFG.DATA_BASE;
 
-// ── Secure fetch — automatically attaches JWT token ────────────────────────
+// ── Fetch a payload. Attaches the JWT when talking to the Worker; reads
+//    straight off disk in local preview. Always checks the status, so a 404
+//    or an HTML error page surfaces as a readable message rather than a
+//    "Unexpected token <" JSON parse error. ────────────────────────────────
 async function secureFetch(path) {
-  const token = sessionStorage.getItem("grbms_token");
+  const token = CFG.REMOTE ? sessionStorage.getItem("grbms_token") : null;
   const res = await fetch(`${WORKER_URL}${path}`, {
-    headers: token ? { "Authorization": `Bearer ${token}` } : {},
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+
   if (res.status === 401) {
-    // Token expired or invalid → force re-login
     sessionStorage.removeItem("grbms_token");
     showLoginScreen();
     throw new Error("Session expired. Please log in again.");
+  }
+  if (!res.ok) {
+    throw new Error(`${res.status} ${res.statusText} for ${path}`);
   }
   return res.json();
 }
@@ -509,7 +516,7 @@ function attachHover(svg, series, geo, opts) {
 
 function legend(node, items) {
   node.innerHTML = items.map((i) =>
-    `<span class="item"><span class="swatch" style="background:${i.color}"></span>${i.label}${i.unit ? ` <span style="color:var(--text-muted)">(${i.unit})</span>` : ""}</span>`
+    `<span class="legend-item"><span class="legend-color" style="background:${i.color}"></span>${i.label}${i.unit ? ` <span style="color:var(--text-muted)">(${i.unit})</span>` : ""}</span>`
   ).join("");
 }
 
@@ -557,30 +564,30 @@ function renderStationMetaCard() {
   const dateStr = l ? fmtDT(l.at) : "—";
 
   card.innerHTML = `
-    <h3>Selected Station Details</h3>
-    <div class="meta-item">
-      <span class="meta-label">Code</span>
-      <span class="meta-val">${s.station_code || "—"}</span>
+    <div class="station-meta-title">Selected Station Details</div>
+    <div class="station-meta-row">
+      <span class="station-meta-label">Code</span>
+      <span class="station-meta-val">${s.station_code || "—"}</span>
     </div>
-    <div class="meta-item">
-      <span class="meta-label">State</span>
-      <span class="meta-val">${s.state || "—"}</span>
+    <div class="station-meta-row">
+      <span class="station-meta-label">State</span>
+      <span class="station-meta-val">${s.state || "—"}</span>
     </div>
-    <div class="meta-item">
-      <span class="meta-label">Stretch</span>
-      <span class="meta-val">${s.stretch || "—"}</span>
+    <div class="station-meta-row">
+      <span class="station-meta-label">Stretch</span>
+      <span class="station-meta-val">${s.stretch || "—"}</span>
     </div>
-    <div class="meta-item">
-      <span class="meta-label">Coordinates</span>
-      <span class="meta-val">${s.lat ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}` : "—"}</span>
+    <div class="station-meta-row">
+      <span class="station-meta-label">Coordinates</span>
+      <span class="station-meta-val">${s.lat ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}` : "—"}</span>
     </div>
-    <div class="meta-item">
-      <span class="meta-label">Latest ${state.param}</span>
-      <span class="meta-val">${lastVal}</span>
+    <div class="station-meta-row">
+      <span class="station-meta-label">Latest ${state.param}</span>
+      <span class="station-meta-val">${lastVal}</span>
     </div>
-    <div class="meta-item">
-      <span class="meta-label">Observed At</span>
-      <span class="meta-val">${dateStr}</span>
+    <div class="station-meta-row">
+      <span class="station-meta-label">Observed At</span>
+      <span class="station-meta-val">${dateStr}</span>
     </div>
   `;
 }
@@ -618,9 +625,9 @@ function renderTiles() {
     const l = idx?.latest[p];
     if (!l) continue;
     tiles.push(`<div class="tile">
-      <div class="k">${label(p)}</div>
-      <div class="v">${fmtN(l.last)}<span class="u">${unit(p)}</span></div>
-      <div class="s">mean ${fmtN(l.mean)} · n=${l.n.toLocaleString()}</div>
+      <div class="tile-label">${label(p)}</div>
+      <div class="tile-val">${fmtN(l.last)}${unit(p) ? `<span class="tile-unit">${unit(p)}</span>` : ""}</div>
+      <div class="tile-sub">mean ${fmtN(l.mean)} · n=${l.n.toLocaleString()}</div>
     </div>`);
   }
   $("#tiles").innerHTML = tiles.join("");
@@ -851,7 +858,7 @@ async function performLogin(username, password) {
   if (errEl) errEl.textContent = "";
 
   try {
-    const res = await fetch(`${WORKER_URL}/login`, {
+    const res = await fetch(`${CFG.WORKER_URL || WORKER_URL}/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
@@ -881,13 +888,16 @@ async function performLogin(username, password) {
 }
 
 async function init() {
-  // ── AUTH: check existing token, URL params, or form submit ──────────────
-  const existingToken = sessionStorage.getItem("grbms_token");
-  if (existingToken) {
+  // ── AUTH ────────────────────────────────────────────────────────────────
+  // Only when the data base is remote. In local preview there is nothing to
+  // authenticate against, so the login screen would be theatre.
+  if (!CFG.REMOTE) {
+    hideLoginScreen();
+  } else if (sessionStorage.getItem("grbms_token")) {
     hideLoginScreen();
   } else {
-    // Login form only. Credentials are NEVER read from the URL — query-string
-    // passwords leak into browser history, server logs, and referrer headers.
+    // Login form only. Credentials are NEVER read from the URL: query-string
+    // passwords leak into browser history, server logs and referrer headers.
     showLoginScreen();
     await new Promise((resolve) => {
       const form = document.getElementById("login-form");
@@ -896,8 +906,7 @@ async function init() {
         e.preventDefault();
         const u = document.getElementById("login-user").value;
         const p = document.getElementById("login-pass").value;
-        const ok = await performLogin(u, p);
-        if (ok) resolve();
+        if (await performLogin(u, p)) resolve();
       };
     });
   }
@@ -1013,6 +1022,6 @@ async function init() {
 init().catch((e) => {
   document.querySelector("main").innerHTML =
     `<div class="card"><h2>Failed to load</h2><p class="sub">${e}</p>
-     <p class="sub">If you opened this file directly, run a local server instead:<br>
-     <code>cd site &amp;&amp; python3 -m http.server 8000</code></p></div>`;
+     <p class="sub">If you opened this file directly, serve the project root instead:<br>
+     <code>bash serve.sh</code> &nbsp;then open <code>http://localhost:8811</code></p></div>`;
 });

@@ -5,20 +5,27 @@ const $ = (s) => document.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
 const el = (tag, a = {}) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
 
-// ── Cloudflare Worker base URL ─────────────────────────────────────────────
-const WORKER_URL = "https://grbms-worker.ankitbara76.workers.dev";
+// ── Where data comes from: set in config.js, not here ──────────────────────
+const CFG = window.GRBMS_CONFIG || { DATA_BASE: "site", REMOTE: false };
+const WORKER_URL = CFG.DATA_BASE;
 
-// ── Secure fetch — automatically attaches JWT token ────────────────────────
+// ── Fetch a payload. Attaches the JWT when talking to the Worker; reads
+//    straight off disk in local preview. Always checks the status, so a 404
+//    or an HTML error page surfaces as a readable message rather than a
+//    "Unexpected token <" JSON parse error. ────────────────────────────────
 async function secureFetch(path) {
-  const token = sessionStorage.getItem("grbms_token");
+  const token = CFG.REMOTE ? sessionStorage.getItem("grbms_token") : null;
   const res = await fetch(`${WORKER_URL}${path}`, {
-    headers: token ? { "Authorization": `Bearer ${token}` } : {},
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+
   if (res.status === 401) {
-    // Token expired or invalid → force re-login
     sessionStorage.removeItem("grbms_token");
     showLoginScreen();
     throw new Error("Session expired. Please log in again.");
+  }
+  if (!res.ok) {
+    throw new Error(`${res.status} ${res.statusText} for ${path}`);
   }
   return res.json();
 }
@@ -447,7 +454,7 @@ async function performLogin(username, password) {
   if (errEl) errEl.textContent = "";
 
   try {
-    const res = await fetch(`${WORKER_URL}/login`, {
+    const res = await fetch(`${CFG.WORKER_URL || WORKER_URL}/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
@@ -477,13 +484,16 @@ async function performLogin(username, password) {
 }
 
 async function init() {
-  // ── AUTH: check existing token, URL params, or form submit ──────────────
-  const existingToken = sessionStorage.getItem("grbms_token");
-  if (existingToken) {
+  // ── AUTH ────────────────────────────────────────────────────────────────
+  // Only when the data base is remote. In local preview there is nothing to
+  // authenticate against, so the login screen would be theatre.
+  if (!CFG.REMOTE) {
+    hideLoginScreen();
+  } else if (sessionStorage.getItem("grbms_token")) {
     hideLoginScreen();
   } else {
-    // Login form only. Credentials are NEVER read from the URL — query-string
-    // passwords leak into browser history, server logs, and referrer headers.
+    // Login form only. Credentials are NEVER read from the URL: query-string
+    // passwords leak into browser history, server logs and referrer headers.
     showLoginScreen();
     await new Promise((resolve) => {
       const form = document.getElementById("login-form");
@@ -492,8 +502,7 @@ async function init() {
         e.preventDefault();
         const u = document.getElementById("login-user").value;
         const p = document.getElementById("login-pass").value;
-        const ok = await performLogin(u, p);
-        if (ok) resolve();
+        if (await performLogin(u, p)) resolve();
       };
     });
   }
@@ -534,5 +543,6 @@ async function init() {
 init().catch((e) => {
   document.querySelector("main").innerHTML =
     `<div class="card"><h2>Failed to load</h2><p class="sub">${e}</p>
-     <p class="sub">Run a local server: <code>cd site &amp;&amp; python3 -m http.server 8000</code></p></div>`;
+     <p class="sub">Serve the project root: <code>bash serve.sh</code>, then open
+     <code>http://localhost:8811/wris.html</code></p></div>`;
 });
