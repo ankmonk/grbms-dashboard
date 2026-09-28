@@ -961,3 +961,16 @@ header { top: 3px !important; }
     #13880840 100%
   ) 1;
 }
+
+/* Explains why river level/discharge are missing from the WRIS variable list.
+   Sits directly under the pill bar. */
+.wris-river-note {
+  margin: 0 0 16px; padding: 10px 14px;
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-left: 3px solid var(--series-3);
+  border-radius: 8px; font-size: 12.5px; line-height: 1.55;
+  color: var(--text-secondary);
+}
+.wris-river-note strong { color: var(--text-primary); margin-right: 4px; }
+.wris-river-note a { color: var(--cyan-accent); text-decoration: none; border-bottom: 1px solid transparent; }
+.wris-river-note a:hover { border-bottom-color: currentColor; }

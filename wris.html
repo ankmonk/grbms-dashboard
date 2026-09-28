@@ -124,6 +124,18 @@
     <!-- Variable Quick Pills -->
     <div class="wris-pills-bar" id="wris-pills-bar"></div>
 
+    <!-- River level and discharge are deliberately absent here: the WRIS source
+         carries no Ganga-basin gauges for either (see excluded_reason in
+         site/data/wris/index.json). The CWC feed on the main dashboard covers
+         the Ganga properly, so send people there rather than showing a handful
+         of Narmada and Godavari stations under a Ganga heading. -->
+    <div class="wris-river-note">
+      <strong>Looking for river level or discharge?</strong>
+      WRIS has no Ganga-basin gauges for either. Ganga river level comes from the
+      CWC flood-forecast feed &mdash; 34 gauges, hourly &mdash; on the
+      <a href="index.html">Water Quality &amp; CO<sub>2</sub> Evasion</a> page.
+    </div>
+
     <!-- Summary Metrics -->
     <div class="tiles" id="tiles"></div>
 
