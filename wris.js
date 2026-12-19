@@ -9,6 +9,12 @@ const el = (tag, a = {}) => { const e = document.createElementNS(NS, tag); for (
 const CFG = window.GRBMS_CONFIG || { DATA_BASE: "site", REMOTE: false };
 const WORKER_URL = CFG.DATA_BASE;
 
+// ── Fixed reporting window for the GRBMS study: Aug 2025 – Jul 2026 ──────────
+// WRIS data is monthly; a month is kept when its mid-month date falls in range.
+const WINDOW_START = new Date(2025, 7, 1, 0, 0, 0).getTime();   // 1 Aug 2025
+const WINDOW_END   = new Date(2026, 7, 1, 0, 0, 0).getTime();   // 1 Aug 2026 (exclusive)
+const inWindow = (t) => t >= WINDOW_START && t < WINDOW_END;
+
 // ── Fetch a payload. Attaches the JWT when talking to the Worker; reads
 //    straight off disk in local preview. Always checks the status, so a 404
 //    or an HTML error page surfaces as a readable message rather than a
@@ -75,7 +81,9 @@ function seriesPts(st, key = "v") {
   for (let i = 0; i < st.t.length; i++) {
     const val = st[key][i];
     if (val === null || val === undefined) continue;
-    out.push([ymToDate(st.t0, st.t[i]), val]);
+    const ts = ymToDate(st.t0, st.t[i]);
+    if (!inWindow(ts)) continue;          // clamp to the study window
+    out.push([ts, val]);
   }
   return out;
 }
@@ -104,9 +112,14 @@ function niceTicks(lo, hi, n = 5) {
 }
 function robust(vals) {
   const a = [...vals].sort((x, y) => x - y);
-  const q = (f) => a[Math.min(a.length - 1, Math.max(0, Math.floor(a.length * f)))];
+  const n = a.length;
+  const q = (f) => a[Math.min(n - 1, Math.max(0, Math.floor(n * f)))];
   let lo = q(0.01), hi = q(0.99);
-  if (lo === hi) { lo = a[0]; hi = a[a.length - 1]; }
+  const med = a[n >> 1];
+  const dev = a.map((v) => Math.abs(v - med)).sort((x, y) => x - y);
+  const mad = dev[n >> 1];
+  if (mad > 0) { const k = 8 * 1.4826 * mad; lo = Math.max(lo, med - k); hi = Math.min(hi, med + k); }
+  if (lo >= hi) { lo = a[0]; hi = a[n - 1]; }
   return { lo, hi, clipped: a.filter((v) => v < lo || v > hi).length };
 }
 
@@ -209,11 +222,18 @@ function attachHover(svg, st, g) {
 /* ---------- station stats ---------- */
 
 function statOf(st) {
-  const v = st.v.filter((x) => x != null);
-  if (!v.length) return null;
-  const sum = v.reduce((a, b) => a + b, 0);
-  return { last: v[v.length - 1], mean: sum / v.length, min: Math.min(...v), max: Math.max(...v), months: v.length,
-           reads: st.n.reduce((a, b) => a + b, 0) };
+  // Over the study window only.
+  const vv = [], idxs = [];
+  for (let i = 0; i < st.t.length; i++) {
+    if (!inWindow(ymToDate(st.t0, st.t[i]))) continue;
+    idxs.push(i);
+    if (st.v[i] != null) vv.push(st.v[i]);
+  }
+  if (!vv.length) return null;
+  const sum = vv.reduce((a, b) => a + b, 0);
+  const reads = idxs.reduce((a, i) => a + (st.n[i] || 0), 0);
+  return { last: vv[vv.length - 1], mean: sum / vv.length, min: Math.min(...vv), max: Math.max(...vv),
+           months: vv.length, reads };
 }
 
 /* ---------- filtering ---------- */
@@ -340,6 +360,7 @@ function renderTable() {
   const rows = [];
   for (let i = st.t.length - 1; i >= 0 && rows.length < 400; i--) {
     const ym = ymToDate(st.t0, st.t[i]);
+    if (!inWindow(ym)) continue;          // clamp table to the study window
     rows.push(`<tr><td>${fmtMonth(ym)}</td><td>${fmtN(st.v[i])}</td><td>${fmtN(st.min[i])}</td><td>${fmtN(st.max[i])}</td><td>${st.n[i]}</td></tr>`);
   }
   const vlabel = state.variable.agg === "sum" ? "Total" : "Mean";
@@ -434,6 +455,8 @@ async function loadVariable(slug) {
   }
   state.data = cache.get(slug);
   state.variable = state.index.variables.find((v) => v.slug === slug);
+  const sel = $("#variable-select");
+  if (sel) sel.value = slug;              // keep dropdown in sync with the pills
 
   // state options scoped to this variable
   const states = [...new Set(state.data.stations.map((s) => s.state).filter(Boolean))].sort();
@@ -442,7 +465,8 @@ async function loadVariable(slug) {
   $("#state-select").value = state.selState;
 
   const rows = filtered();
-  state.station = rows[0] || state.data.stations[0] || null;
+  // Prefer a station with data inside the window, so the default view is not empty.
+  state.station = rows.find((s) => statOf(s)) || rows[0] || state.data.stations[0] || null;
   $("#map-title").textContent = `${state.variable.name} — station map`;
   renderAll();
 }
@@ -511,7 +535,7 @@ async function init() {
   const ix = state.index;
   const totalStations = ix.variables.reduce((a, v) => a + v.n_stations, 0);
   const scope = ix.scope === "ganga" ? "Ganga basin" : "All India";
-  $("#hdr-meta").textContent = `${scope} · ${ix.variables.length} variables · ${totalStations.toLocaleString()} stations · monthly · built ${ix.generated}`;
+  $("#hdr-meta").textContent = `${scope} · ${ix.variables.length} variables · ${totalStations.toLocaleString()} stations · monthly · Aug 2025 – Jul 2026 · built ${ix.generated}`;
 
   $("#variable-select").innerHTML = ix.variables
     .map((v) => `<option value="${v.slug}">${v.name} (${v.n_stations})</option>`).join("");

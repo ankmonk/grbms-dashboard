@@ -51,9 +51,16 @@
              || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
              || /^169\.254\./.test(host);
 
+  // When the page is served by the bundled GRBMS backend (server/grbms_server.py)
+  // it injects window.__GRBMS_BACKEND__ and serves the windowed data under /data
+  // on the same origin, with no login. ?data=api forces the same behaviour.
+  var backend = !!window.__GRBMS_BACKEND__;
+
   var forced = new URLSearchParams(location.search).get("data");
   var base = forced === "worker" ? WORKER_URL
            : forced === "local"  ? LOCAL_DATA
+           : forced === "api"    ? ""
+           : backend             ? ""
            : (isLocal ? LOCAL_DATA : WORKER_URL);
 
   window.GRBMS_CONFIG = {

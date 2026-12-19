@@ -159,10 +159,10 @@
       <div class="field">
         <label>Time range</label>
         <div class="range-btns" id="ranges">
+          <button type="button" data-days="30">1M</button>
           <button type="button" data-days="90">3M</button>
-          <button type="button" data-days="365">1Y</button>
-          <button type="button" data-days="1095">3Y</button>
-          <button type="button" data-days="0" aria-pressed="true">All</button>
+          <button type="button" data-days="183">6M</button>
+          <button type="button" data-days="0" aria-pressed="true">Full year</button>
         </div>
       </div>
     </div>
@@ -184,10 +184,17 @@
     </div>
 
     <div class="card" id="flux-card">
-      <h2>Derived carbon flux</h2>
-      <p class="sub" id="flux-sub">Computed pCO₂ and CO₂ evasion from the co2sys analysis.</p>
+      <h2>Derived pCO₂</h2>
+      <p class="sub" id="flux-sub">Computed pCO₂ from the CO2SYS analysis.</p>
       <div class="legend" id="flux-legend"></div>
       <svg class="chart" id="flux-chart" role="img"></svg>
+    </div>
+
+    <div class="card" id="flux2-card">
+      <h2>CO₂ evasion flux (FCO₂)</h2>
+      <p class="sub" id="flux2-sub">Water–air CO₂ flux derived from the CO2SYS analysis.</p>
+      <div class="legend" id="flux2-legend"></div>
+      <svg class="chart" id="flux2-chart" role="img"></svg>
     </div>
 
     <div class="card">
@@ -203,7 +210,7 @@
 
     <div class="card">
       <details class="tbl">
-        <summary>Data table — most recent 500 readings</summary>
+        <summary>Data table — most recent 500 readings (1 Aug 2025 – 31 Jul 2026)</summary>
         <div class="tablewrap" id="table"></div>
       </details>
     </div>

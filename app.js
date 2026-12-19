@@ -8,6 +8,14 @@ const SERIES = (n) => `var(--series-${((n) % 8) + 1})`;
 const CFG = window.GRBMS_CONFIG || { DATA_BASE: "site", REMOTE: false };
 const WORKER_URL = CFG.DATA_BASE;
 
+// ── Fixed reporting window for the GRBMS study: 1 Aug 2025 – 31 Jul 2026 ─────
+// Every series, table, tile and map value is clamped to this window, whatever
+// range the underlying payloads cover. This is the single source of truth on
+// the client; the bundled backend applies the same window server-side.
+const WINDOW_START = new Date(2025, 7, 1, 0, 0, 0).getTime();   // 1 Aug 2025 00:00
+const WINDOW_END   = new Date(2026, 7, 1, 0, 0, 0).getTime();   // 1 Aug 2026 00:00 (exclusive)
+const inWindow = (t) => t >= WINDOW_START && t < WINDOW_END;
+
 // ── Fetch a payload. Attaches the JWT when talking to the Worker; reads
 //    straight off disk in local preview. Always checks the status, so a 404
 //    or an HTML error page surfaces as a readable message rather than a
@@ -81,7 +89,9 @@ function unpack(block, param) {
   const pts = [];
   for (let i = 0; i < vals.length; i++) {
     if (vals[i] === null) continue;
-    pts.push([t0 + block.t[i] * 60000, vals[i]]);
+    const ts = t0 + block.t[i] * 60000;
+    if (!inWindow(ts)) continue;          // clamp to the study window
+    pts.push([ts, vals[i]]);
   }
   return pts.length ? pts : null;
 }
@@ -94,9 +104,11 @@ function unpackImputed(blockName, param) {
 }
 
 function windowed(pts) {
+  // Points are already clamped to the study window in unpack(); this only
+  // applies the optional sub-range chosen with the time-range buttons,
+  // measured back from the end of the window.
   if (!pts || !state.days) return pts;
-  const end = pts[pts.length - 1][0];
-  const cut = end - state.days * 86400000;
+  const cut = WINDOW_END - state.days * 86400000;
   return pts.filter((p) => p[0] >= cut);
 }
 
@@ -252,6 +264,24 @@ function decimate(pts, width) {
   return out.sort((a, b) => a[0] - b[0]);
 }
 
+// Collapse a dense series into B time buckets, each carrying its min, max and
+// mean. Used to draw a soft variability envelope with a clean central line,
+// instead of a polyline that zig-zags between every sample.
+function bucketize(pts, B) {
+  const n = pts.length;
+  const t0 = pts[0][0], t1 = pts[n - 1][0], span = (t1 - t0) || 1;
+  const buckets = new Array(B).fill(null);
+  for (const p of pts) {
+    const bi = Math.min(B - 1, Math.max(0, Math.floor(((p[0] - t0) / span) * B)));
+    const b = buckets[bi];
+    if (!b) buckets[bi] = { x: p[0], lo: p[1], hi: p[1], sum: p[1], c: 1 };
+    else { if (p[1] < b.lo) b.lo = p[1]; if (p[1] > b.hi) b.hi = p[1]; b.sum += p[1]; b.c++; }
+  }
+  const out = [];
+  for (let i = 0; i < B; i++) { const b = buckets[i]; if (b) { b.mid = b.sum / b.c; out.push(b); } }
+  return out;
+}
+
 /* ---------------- scales & formatting ---------------- */
 
 const fmtN = (v) => {
@@ -279,11 +309,20 @@ function robustDomain(series) {
   for (const s of series) for (const p of s.pts) all.push(p[1]);
   if (!all.length) return null;
   all.sort((a, b) => a - b);
-  const q = (f) => all[Math.min(all.length - 1, Math.max(0, Math.floor(all.length * f)))];
+  const n = all.length;
+  const q = (f) => all[Math.min(n - 1, Math.max(0, Math.floor(n * f)))];
+  // A percentile band handles clean series; it is then intersected with a
+  // median ± k·MAD band, which stays tight even when several per cent of the
+  // points are non-physical sensor spikes (derived pCO2 and FCO2 reach millions
+  // of units). The tighter bound wins, so the real signal fills the panel.
   let lo = q(0.005), hi = q(0.995);
-  if (lo === hi) { lo = all[0]; hi = all[all.length - 1]; }
+  const med = all[n >> 1];
+  const dev = all.map((v) => Math.abs(v - med)).sort((x, y) => x - y);
+  const mad = dev[n >> 1];
+  if (mad > 0) { const k = 8 * 1.4826 * mad; lo = Math.max(lo, med - k); hi = Math.min(hi, med + k); }
+  if (lo >= hi) { lo = all[0]; hi = all[n - 1]; }
   const clipped = all.filter((v) => v < lo || v > hi).length;
-  return { lo, hi, clipped, total: all.length };
+  return { lo, hi, clipped, total: n };
 }
 
 function niceTicks(lo, hi, n = 5) {
@@ -420,6 +459,7 @@ function drawChart(svg, series, opts = {}) {
   };
 
   const isSmoothed = state.smoothAlgo !== "none";
+  const B = Math.max(260, Math.round(iw));
 
   for (const s of live) {
     // Imputed fills first, so the observed line sits on top of them.
@@ -433,23 +473,46 @@ function drawChart(svg, series, opts = {}) {
       }
     }
 
-    // Smooth the FULL-resolution observed signal, THEN decimate for display.
-    // (Decimating first would smooth the min/max envelope, not the data.)
-    const smoothed = isSmoothed ? applySmoothing(s.pts, state.smoothAlgo, state.smoothSpan) : s.pts;
-    const pts = decimate(smoothed, iw);
-    const brk = medGap(pts);
+    if (s.pts.length > B * 1.5) {
+      // Dense high-frequency signal: a soft min/max envelope per time bucket
+      // with a clean central line on top, rather than a jagged polyline that
+      // zig-zags between every min and max and reads as solid bands.
+      const bk = bucketize(s.pts, B);
+      const spac = [];
+      for (let i = 1; i < bk.length; i++) spac.push(bk[i].x - bk[i - 1].x);
+      spac.sort((x, y) => x - y);
+      const brk = Math.max((spac[spac.length >> 1] || 3600000) * 6, 7200000);
 
-    if (isSmoothed) {
-      const rawPts = decimate(s.pts, iw);
+      // envelope area, broken at real time gaps so missing spells stay blank
+      let run = [];
+      const flush = () => {
+        if (run.length >= 2) {
+          let d = "";
+          run.forEach((b, i) => { d += (i ? "L" : "M") + X(b.x).toFixed(1) + "," + Y(b.hi).toFixed(1); });
+          for (let i = run.length - 1; i >= 0; i--) d += "L" + X(run[i].x).toFixed(1) + "," + Y(run[i].lo).toFixed(1);
+          plot.appendChild(el("path", { class: "band", d: d + "Z", fill: s.color, opacity: 0.16 }));
+        }
+        run = [];
+      };
+      for (let i = 0; i < bk.length; i++) {
+        if (run.length && bk[i].x - run[run.length - 1].x > brk) flush();
+        run.push(bk[i]);
+      }
+      flush();
+
+      const mid = isSmoothed
+        ? decimate(applySmoothing(s.pts, state.smoothAlgo, state.smoothSpan), iw)
+        : bk.map((b) => [b.x, b.mid]);
       plot.appendChild(el("path", {
-        class: "line raw-line", d: pathFrom(rawPts, medGap(rawPts)),
-        stroke: s.color, opacity: 0.3, "stroke-width": 1.2,
+        class: "line", d: pathFrom(mid, brk), stroke: s.color, "stroke-width": isSmoothed ? 2.4 : 1.8,
+      }));
+    } else {
+      // Sparse signal: a plain line reads fine.
+      const pts = isSmoothed ? applySmoothing(s.pts, state.smoothAlgo, state.smoothSpan) : s.pts;
+      plot.appendChild(el("path", {
+        class: "line", d: pathFrom(pts, medGap(pts)), stroke: s.color, "stroke-width": isSmoothed ? 2.4 : 2,
       }));
     }
-
-    plot.appendChild(el("path", {
-      class: "line", d: pathFrom(pts, brk), stroke: s.color, "stroke-width": isSmoothed ? 2.5 : 2,
-    }));
   }
 
   attachHover(svg, live, { X, Y, M, iw, ih, t0, t1 }, opts);
@@ -559,7 +622,7 @@ function renderStationMetaCard() {
     return;
   }
   
-  const l = s.latest[state.param];
+  const l = windowStat(state.param);
   const lastVal = l ? `${fmtN(l.last)} ${unit(state.param)}` : "—";
   const dateStr = l ? fmtDT(l.at) : "—";
 
@@ -613,24 +676,41 @@ function renderStationList() {
   return { lo, hi, color, rows };
 }
 
-function renderTiles() {
+// Latest / mean / count for a parameter over the study window only, read from
+// the loaded station payload (not the full-history summary in the index).
+function windowStat(param) {
   const st = state.station;
-  const idx = state.index.stations.find((s) => s.station_id === state.stationId);
+  if (!st || !st.blocks) return null;
+  const b = st.blocks;
+  const blk = b.wq && b.wq.v[param]   ? b.wq
+            : b.wse && b.wse.v[param] ? b.wse
+            : b.flux && b.flux.v[param] ? b.flux : null;
+  if (!blk) return null;
+  const pts = unpack(blk, param);          // already window-clamped
+  if (!pts || !pts.length) return null;
+  let sum = 0;
+  for (const p of pts) sum += p[1];
+  return { last: pts[pts.length - 1][1], mean: sum / pts.length, n: pts.length, at: pts[pts.length - 1][0] };
+}
+
+function renderTiles() {
   const wanted = [state.param, "DO", "BOD", "pH", "WSE", "FCO2_mmol_m2_d"];
   const seen = new Set();
   const tiles = [];
   for (const p of wanted) {
     if (seen.has(p)) continue;
     seen.add(p);
-    const l = idx?.latest[p];
-    if (!l) continue;
+    const s = windowStat(p);
+    if (!s) continue;
     tiles.push(`<div class="tile">
       <div class="tile-label">${label(p)}</div>
-      <div class="tile-val">${fmtN(l.last)}${unit(p) ? `<span class="tile-unit">${unit(p)}</span>` : ""}</div>
-      <div class="tile-sub">mean ${fmtN(l.mean)} · n=${l.n.toLocaleString()}</div>
+      <div class="tile-val">${fmtN(s.last)}${unit(p) ? `<span class="tile-unit">${unit(p)}</span>` : ""}</div>
+      <div class="tile-sub">mean ${fmtN(s.mean)} · n=${s.n.toLocaleString()}</div>
     </div>`);
   }
-  $("#tiles").innerHTML = tiles.join("");
+  $("#tiles").innerHTML = tiles.length
+    ? tiles.join("")
+    : `<div class="tile"><div class="tile-label">No data in window</div><div class="tile-val">—</div></div>`;
 }
 
 function renderCharts() {
@@ -672,23 +752,33 @@ function renderCharts() {
       (g && g.clipped ? ` · ${g.clipped} outlier(s) off-scale` : "");
   }
 
-  // derived flux
-  const fp = state.index.flux_params || [];
-  const fseries = [];
-  if (flux) {
-    ["pCO2_uatm", "FCO2_mmol_m2_d"].forEach((p, i) => {
-      const q = windowed(unpack(flux, p));
-      if (q) fseries.push({ label: label(p), unit: unit(p), color: SERIES(i === 0 ? 6 : 5), pts: q, imp: unpackImputed("flux", p) });
-    });
-  }
-  $("#flux-card").style.display = fseries.length ? "" : "none";
-  if (fseries.length) {
-    // different magnitudes -> one panel each, per the no-dual-axis rule
-    legend($("#flux-legend"), [fseries[0]]);
-    const g = drawChart($("#flux-chart"), [fseries[0]], { yTitle: fseries[0].unit, height: 200, domain });
+  // derived flux — pCO₂ and CO₂ evasion flux, each on its own panel (no dual axis)
+  const pco2 = flux ? { label: label("pCO2_uatm"), unit: unit("pCO2_uatm"), color: SERIES(6),
+                        pts: windowed(unpack(flux, "pCO2_uatm")), imp: unpackImputed("flux", "pCO2_uatm") } : null;
+  const fco2 = flux ? { label: label("FCO2_mmol_m2_d"), unit: unit("FCO2_mmol_m2_d"), color: SERIES(5),
+                        pts: windowed(unpack(flux, "FCO2_mmol_m2_d")), imp: unpackImputed("flux", "FCO2_mmol_m2_d") } : null;
+
+  const hasP = pco2 && pco2.pts && pco2.pts.length;
+  $("#flux-card").style.display = hasP ? "" : "none";
+  if (hasP) {
+    legend($("#flux-legend"), [pco2]);
+    const g = drawChart($("#flux-chart"), [pco2], { yTitle: pco2.unit, height: 200, domain });
     $("#flux-sub").textContent =
-      `Computed pCO₂ from the co2sys analysis · ${fseries[0].pts.length.toLocaleString()} points` +
+      `Computed pCO₂ from the CO2SYS analysis · ${pco2.pts.length.toLocaleString()} points` +
       (g && g.clipped ? ` · ${g.clipped} outlier(s) off-scale` : "");
+  }
+
+  const hasF = fco2 && fco2.pts && fco2.pts.length;
+  const fc = $("#flux2-card");
+  if (fc) {
+    fc.style.display = hasF ? "" : "none";
+    if (hasF) {
+      legend($("#flux2-legend"), [fco2]);
+      const g = drawChart($("#flux2-chart"), [fco2], { yTitle: fco2.unit, height: 200, domain });
+      $("#flux2-sub").textContent =
+        `CO₂ evasion flux (positive = outgassing to the atmosphere) · ${fco2.pts.length.toLocaleString()} points` +
+        (g && g.clipped ? ` · ${g.clipped} outlier(s) off-scale` : "");
+    }
   }
 }
 
@@ -804,7 +894,9 @@ function renderTable() {
   const t0 = new Date(wq.t0 + ":00").getTime();
   const rows = [];
   for (let i = wq.t.length - 1; i >= 0 && rows.length < 500; i--) {
-    rows.push(`<tr><td>${fmtDT(t0 + wq.t[i] * 60000)}</td>` +
+    const ts = t0 + wq.t[i] * 60000;
+    if (!inWindow(ts)) continue;          // clamp table to the study window
+    rows.push(`<tr><td>${fmtDT(ts)}</td>` +
       params.map((p) => `<td>${wq.v[p][i] == null ? "" : fmtN(wq.v[p][i])}</td>`).join("") + "</tr>");
   }
   $("#table").innerHTML = `<table><thead><tr><th>Timestamp</th>${params.map((p) => `<th>${p}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
@@ -826,7 +918,16 @@ async function ensureImputed() {
 
 async function selectStation(id) {
   state.stationId = Number(id);
-  state.station = await secureFetch(`/data/stations/${id}.json`);
+  try {
+    state.station = await secureFetch(`/data/stations/${id}.json`);
+  } catch (err) {
+    // A missing or unreachable station payload must not leave the UI frozen.
+    state.station = null;
+    const sub = $("#ts-sub");
+    if (sub) sub.textContent = `Could not load this station (${err.message}).`;
+    renderStationList();
+    return;
+  }
   state.imputed = null;
   if (state.showImputed) await ensureImputed();
 
@@ -916,7 +1017,7 @@ async function init() {
   const ix = state.index;
 
   $("#hdr-meta").textContent =
-    `${ix.stations.length} stations · ${ix.range[0]} to ${ix.range[1]} · ${ix.n_obs.toLocaleString()} observations · built ${ix.generated}`;
+    `${ix.stations.length} stations · 01 Aug 2025 – 31 Jul 2026 · built ${ix.generated}`;
 
   state.param = ix.params.includes("DO") ? "DO" : ix.params[0];
   $("#param").innerHTML = ix.params
