@@ -1,0 +1,4 @@
+# GRBMS backend (server/grbms_server.py) has NO third-party dependencies.
+# It runs on the Python 3.8+ standard library alone:
+#   python3 server/grbms_server.py --port 8000
+# This file exists only to make that explicit for reviewers and CI.

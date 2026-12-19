@@ -50,3 +50,13 @@ site/style.css
 
 # ── Pre-fix backups (local only) ─────────────────────────────────────────────
 _backup-*/
+
+# ── Local-only assets (not used by the deployed site) ─────────────────────────
+indian-flag-bg.jpg
+docs/renders/
+
+# ── Backend (dependency-free API + static server) IS committed ────────────────
+!server/
+!server/grbms_server.py
+!server/run_server.sh
+!server/requirements.txt
