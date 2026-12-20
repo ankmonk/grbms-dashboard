@@ -61,7 +61,9 @@
            : forced === "local"  ? LOCAL_DATA
            : forced === "api"    ? ""
            : backend             ? ""
-           : (isLocal ? LOCAL_DATA : WORKER_URL);
+           : LOCAL_DATA;   // default: committed same-origin data, no login
+  // isLocal is retained for reference but no longer changes the default:
+  void isLocal;
 
   window.GRBMS_CONFIG = {
     DATA_BASE: base,

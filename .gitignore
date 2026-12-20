@@ -1,14 +1,17 @@
 # GRBMS — .gitignore
 # Goal: the UI is public (needed for GitHub Pages); DATA and SECRETS never are.
 
-# ── DATA — never commit (served privately via Cloudflare R2) ──────────────────
+# ── DATA ──────────────────────────────────────────────────────────────────────
+# site/data IS committed so the public GitHub Pages site is self-contained
+# (no Cloudflare Worker, no login). The raw database and the scraper archive
+# stay out. 'data/' is scoped to a root-level scratch dir so it no longer
+# catches site/data.
 ganga.db
 *.db
 *.db-shm
 *.db-wal
 archive/
-data/
-site/data/
+/data/
 scratch/
 
 # ── SECRETS — never commit ────────────────────────────────────────────────────

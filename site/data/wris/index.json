@@ -1,0 +1,86 @@
+{
+ "generated": "2026-07-23 10:06",
+ "resolution": "monthly",
+ "scope": "ganga",
+ "variables": [
+  {
+   "name": "Ground Water Level",
+   "slug": "ground_water_level",
+   "unit": "m",
+   "agg": "mean",
+   "n_stations": 5886,
+   "n_points": 289428,
+   "n_files": 304,
+   "n_records": 2536078,
+   "span": [
+    "1970-01",
+    "2026-06"
+   ],
+   "bytes": 7231239
+  },
+  {
+   "name": "RainFall",
+   "slug": "rainfall",
+   "unit": "mm",
+   "agg": "sum",
+   "n_stations": 569,
+   "n_points": 91057,
+   "n_files": 257,
+   "n_records": 12029016,
+   "span": [
+    "1970-01",
+    "2026-06"
+   ],
+   "bytes": 1989274
+  }
+ ],
+ "states": [
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Bihar",
+  "Chhattisgarh",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jharkhand",
+  "Madhya Pradesh",
+  "Rajasthan",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal"
+ ],
+ "excluded": [
+  {
+   "name": "River Water Discharge",
+   "slug": "river_water_discharge",
+   "unit": "m3/sec",
+   "agg": "mean",
+   "n_stations": 7,
+   "n_points": 197,
+   "n_files": 63,
+   "n_records": 480965,
+   "span": [
+    "2022-08",
+    "2026-06"
+   ],
+   "bytes": 7398,
+   "excluded_reason": "No Ganga-basin data in the WRIS source. A scan of all 2,166 raw files found 134 discharge / 205 level stations nationwide, none tagged majorBasin=Ganga; they are Narmada, Godavari, Krishna, Mahanadi and Mahi gauges. The stations published here were untagged records that the coarse GANGA_POLY happened to accept, including one in Arunachal Pradesh (Brahmaputra). Ganga river level is covered properly by the CWC scraper: 2.76M hourly rows across 34 gauges, in the wse table."
+  },
+  {
+   "name": "River Water Level",
+   "slug": "river_water_level",
+   "unit": "m",
+   "agg": "mean",
+   "n_stations": 10,
+   "n_points": 295,
+   "n_files": 78,
+   "n_records": 518528,
+   "span": [
+    "2019-02",
+    "2026-06"
+   ],
+   "bytes": 10722,
+   "excluded_reason": "No Ganga-basin data in the WRIS source. A scan of all 2,166 raw files found 134 discharge / 205 level stations nationwide, none tagged majorBasin=Ganga; they are Narmada, Godavari, Krishna, Mahanadi and Mahi gauges. The stations published here were untagged records that the coarse GANGA_POLY happened to accept, including one in Arunachal Pradesh (Brahmaputra). Ganga river level is covered properly by the CWC scraper: 2.76M hourly rows across 34 gauges, in the wse table."
+  }
+ ],
+ "excluded_note": "Variables withheld from the UI; see each entry's excluded_reason."
+}
