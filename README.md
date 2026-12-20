@@ -34,6 +34,20 @@ For academic inquiries, collaboration, or data access requests regarding the Gan
 - **Researcher**: Ankit Bara
 - **Institution**: Indian Institute of Technology (BHU) Varanasi
 - **Department**: Civil Engineering
+- **Email**: ankitbara.rs.civ23@iitbhu.ac.in
+
+---
+
+## 🙏 Data sources & acknowledgements
+
+This dashboard is built entirely on real-time public data from two Government of
+India agencies, whose open monitoring networks made this work possible and to
+whom I am deeply grateful:
+
+- **Central Pollution Control Board (CPCB)** — real-time water quality data.
+- **Central Water Commission (CWC)** — real-time water level and flood-forecast gauge data.
+
+All credit for the underlying measurements belongs to CPCB and CWC.
 
 ---
 
